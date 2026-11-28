@@ -1,0 +1,57 @@
+name: Build Happ on Rust Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "windows-client/**"
+      - ".github/workflows/build-windows-installer.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows-client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows-client/package.json
+
+      - name: Download official Xray-core
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod https://api.github.com/repos/XTLS/Xray-core/releases/latest
+          $asset = $release.assets | Where-Object { $_.name -match '(?i)windows-64\.zip$' } | Select-Object -First 1
+          if (-not $asset) { throw "Windows x64 Xray archive not found." }
+          Invoke-WebRequest $asset.browser_download_url -OutFile xray.zip
+          Expand-Archive xray.zip -DestinationPath xray-unpack -Force
+          New-Item -ItemType Directory -Force src-tauri/resources | Out-Null
+          $binary = Get-ChildItem xray-unpack -Filter xray.exe -Recurse | Select-Object -First 1
+          if (-not $binary) { throw "xray.exe not found in release archive." }
+          Copy-Item $binary.FullName src-tauri/resources/xray.exe
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build NSIS installer
+        run: npm run tauri build
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Happ-on-Rust-Windows-NSIS
+          path: windows-client/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
