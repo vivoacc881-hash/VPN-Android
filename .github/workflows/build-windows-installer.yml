@@ -46,6 +46,28 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
+      - name: Create application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force windows-client/src-tauri/icons | Out-Null
+          $bmp = New-Object System.Drawing.Bitmap 64,64
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $g.Clear([System.Drawing.Color]::FromArgb(18,22,30))
+          $font = New-Object System.Drawing.Font("Arial",34,[System.Drawing.FontStyle]::Bold)
+          $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+          $g.DrawString("H",$font,$brush,12,8)
+          $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+          $stream = [System.IO.File]::Create("windows-client/src-tauri/icons/icon.ico")
+          $icon.Save($stream)
+          $stream.Dispose()
+          $icon.Dispose()
+          $brush.Dispose()
+          $font.Dispose()
+          $g.Dispose()
+          $bmp.Dispose()
+
       - name: Build NSIS installer
         run: npm run tauri build
 
