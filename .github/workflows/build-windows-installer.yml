@@ -50,7 +50,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          New-Item -ItemType Directory -Force windows-client/src-tauri/icons | Out-Null
+          New-Item -ItemType Directory -Force src-tauri/icons | Out-Null
           $bmp = New-Object System.Drawing.Bitmap 64,64
           $g = [System.Drawing.Graphics]::FromImage($bmp)
           $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -59,7 +59,7 @@ jobs:
           $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
           $g.DrawString("H",$font,$brush,12,8)
           $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
-          $stream = [System.IO.File]::Create("windows-client/src-tauri/icons/icon.ico")
+          $stream = [System.IO.File]::Create("src-tauri/icons/icon.ico")
           $icon.Save($stream)
           $stream.Dispose()
           $icon.Dispose()
