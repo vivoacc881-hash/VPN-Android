@@ -32,7 +32,7 @@ struct SubscriptionResponse {
 }
 
 fn parse_subscription_data(data: &str) -> Result<SubscriptionResponse, String> {
-    let cleaned = data.trim_start_matches('\\u{feff}').trim();
+    let cleaned = data.trim_start_matches('\u{feff}').trim();
     let content = if cleaned.lines().any(|line| line.trim().starts_with("vless://")) {
         cleaned.to_string()
     } else {
@@ -48,7 +48,7 @@ fn parse_subscription_data(data: &str) -> Result<SubscriptionResponse, String> {
     let mut profiles = Vec::new();
     let mut seen = HashSet::new();
     for line in content.lines() {
-        let link = line.trim().trim_matches('\\u{feff}');
+        let link = line.trim().trim_matches('\u{feff}');
         if !link.starts_with("vless://") || !seen.insert(link.to_string()) {
             continue;
         }
