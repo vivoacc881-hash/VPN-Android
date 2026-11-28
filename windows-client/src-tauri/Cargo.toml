@@ -1,6 +1,6 @@
 [package]
 name = "happ-on-rust"
-version = "0.2.0"
+version = "0.3.0"
 description = "Happ-inspired VLESS client for Windows"
 authors = ["Happ on Rust"]
 edition = "2021"

@@ -18,7 +18,7 @@ use reqwest::redirect::Policy;
 use url::Url;
 
 const HTTP_PORT: u16 = 10809;
-const MAX_SUBSCRIPTION_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SUBSCRIPTION_BYTES: usize = 100 * 1024 * 1024;
 
 #[derive(Serialize)]
 struct SubscriptionProfile {
@@ -236,8 +236,8 @@ async fn fetch_subscription(url: String) -> Result<SubscriptionResponse, String>
 
     let client = reqwest::Client::builder()
         .https_only(true)
-        .timeout(Duration::from_secs(25))
-        .user_agent("Happ-on-Rust/0.2")
+        .timeout(Duration::from_secs(120))
+        .user_agent("Happ-on-Rust/0.3")
         .redirect(Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" || attempt.previous().len() >= 5 {
                 attempt.stop()
@@ -257,13 +257,13 @@ async fn fetch_subscription(url: String) -> Result<SubscriptionResponse, String>
         return Err("Сервер перенаправил запрос на небезопасное соединение. Загрузка отменена.".into());
     }
     if response.content_length().is_some_and(|size| size > MAX_SUBSCRIPTION_BYTES as u64) {
-        return Err("Файл подписки слишком большой (лимит 2 МБ).".into());
+        return Err("Файл подписки слишком большой (лимит 100 МБ).".into());
     }
 
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| "Ошибка чтения ответа подписки.".to_string())? {
         if body.len() + chunk.len() > MAX_SUBSCRIPTION_BYTES {
-            return Err("Файл подписки слишком большой (лимит 2 МБ).".into());
+            return Err("Файл подписки слишком большой (лимит 100 МБ).".into());
         }
         body.extend_from_slice(&chunk);
     }

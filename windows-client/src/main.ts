@@ -46,7 +46,7 @@ app.innerHTML = `
             <input id="subscription-name" placeholder="Название подписки (необязательно)" />
             <button id="import-subscription">Загрузить</button>
           </div>
-          <div id="subscription-message" class="subscription-message">Поддерживаются HTTPS-подписки со списком VLESS-ссылок, включая Base64.</div>
+          <div id="subscription-message" class="subscription-message">Лимит файла — 100 МБ. Поддерживаются списки VLESS-ссылок и Base64.</div>
           <div id="subscriptions" class="subscription-list"></div>
         </div>
 
