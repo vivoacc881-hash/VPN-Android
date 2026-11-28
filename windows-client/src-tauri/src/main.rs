@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use base64::{engine::general_purpose, Engine as _};
+use percent_encoding::percent_decode_str;
 use serde::Serialize;
+use std::collections::HashSet;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -11,9 +14,62 @@ use std::{
     time::Duration,
 };
 use tauri::{Manager, State};
+use reqwest::redirect::Policy;
 use url::Url;
 
 const HTTP_PORT: u16 = 10809;
+const MAX_SUBSCRIPTION_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Serialize)]
+struct SubscriptionProfile {
+    name: String,
+    link: String,
+}
+
+#[derive(Serialize)]
+struct SubscriptionResponse {
+    profiles: Vec<SubscriptionProfile>,
+}
+
+fn parse_subscription_data(data: &str) -> Result<SubscriptionResponse, String> {
+    let cleaned = data.trim_start_matches('\\u{feff}').trim();
+    let content = if cleaned.lines().any(|line| line.trim().starts_with("vless://")) {
+        cleaned.to_string()
+    } else {
+        let compact: String = cleaned.chars().filter(|c| !c.is_whitespace()).collect();
+        let decoded = general_purpose::STANDARD.decode(&compact)
+            .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(&compact))
+            .or_else(|_| general_purpose::URL_SAFE.decode(&compact))
+            .or_else(|_| general_purpose::URL_SAFE_NO_PAD.decode(&compact))
+            .map_err(|_| "Ответ сервера не похож на список VLESS-серверов или Base64-подписку.".to_string())?;
+        String::from_utf8(decoded).map_err(|_| "Не удалось прочитать содержимое подписки: неверная кодировка.".to_string())?
+    };
+
+    let mut profiles = Vec::new();
+    let mut seen = HashSet::new();
+    for line in content.lines() {
+        let link = line.trim().trim_matches('\\u{feff}');
+        if !link.starts_with("vless://") || !seen.insert(link.to_string()) {
+            continue;
+        }
+        let parsed = match Url::parse(link) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if vless_to_xray(link).is_err() {
+            continue;
+        }
+        let name = parsed.fragment()
+            .map(|fragment| percent_decode_str(fragment).decode_utf8_lossy().trim().to_string())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| format!("VLESS {}", profiles.len() + 1));
+        profiles.push(SubscriptionProfile { name, link: link.to_string() });
+    }
+    if profiles.is_empty() {
+        return Err("В подписке не найдено поддерживаемых VLESS-серверов. Проверьте формат подписки.".into());
+    }
+    Ok(SubscriptionResponse { profiles })
+}
 
 struct AppState {
     child: Mutex<Option<Child>>,
@@ -169,6 +225,53 @@ fn set_system_proxy(_enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn fetch_subscription(url: String) -> Result<SubscriptionResponse, String> {
+    let parsed = Url::parse(url.trim()).map_err(|_| "Некорректная ссылка на подписку.".to_string())?;
+    if parsed.scheme() != "https" {
+        return Err("Для подписок разрешены только HTTPS-ссылки.".into());
+    }
+    if parsed.host_str().is_none() {
+        return Err("В ссылке подписки отсутствует адрес сервера.".into());
+    }
+
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .timeout(Duration::from_secs(25))
+        .user_agent("Happ-on-Rust/0.2")
+        .redirect(Policy::custom(|attempt| {
+            if attempt.url().scheme() != "https" || attempt.previous().len() >= 5 {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .build()
+        .map_err(|_| "Не удалось подготовить безопасное HTTPS-соединение.".to_string())?;
+
+    let mut response = client.get(parsed).send().await
+        .map_err(|_| "Не удалось загрузить подписку. Проверьте HTTPS-ссылку и интернет-соединение.".to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("Сервер подписки вернул ошибку HTTP {}.", response.status().as_u16()));
+    }
+    if response.url().scheme() != "https" {
+        return Err("Сервер перенаправил запрос на небезопасное соединение. Загрузка отменена.".into());
+    }
+    if response.content_length().is_some_and(|size| size > MAX_SUBSCRIPTION_BYTES as u64) {
+        return Err("Файл подписки слишком большой (лимит 2 МБ).".into());
+    }
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "Ошибка чтения ответа подписки.".to_string())? {
+        if body.len() + chunk.len() > MAX_SUBSCRIPTION_BYTES {
+            return Err("Файл подписки слишком большой (лимит 2 МБ).".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8_lossy(&body);
+    parse_subscription_data(&text)
+}
+
+#[tauri::command]
 fn start_vpn(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -268,7 +371,7 @@ fn main() {
         .manage(AppState {
             child: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![start_vpn, stop_vpn, get_status])
+        .invoke_handler(tauri::generate_handler![start_vpn, stop_vpn, get_status, fetch_subscription])
         .run(tauri::generate_context!())
         .expect("error while running Happ on Rust");
 }
