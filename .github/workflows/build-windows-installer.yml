@@ -50,7 +50,8 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
-          New-Item -ItemType Directory -Force src-tauri/icons | Out-Null
+          $iconDir = Join-Path $env:GITHUB_WORKSPACE "windows-client/src-tauri/icons"
+          New-Item -ItemType Directory -Force $iconDir | Out-Null
           $bmp = New-Object System.Drawing.Bitmap 64,64
           $g = [System.Drawing.Graphics]::FromImage($bmp)
           $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -58,8 +59,10 @@ jobs:
           $font = New-Object System.Drawing.Font("Arial",34,[System.Drawing.FontStyle]::Bold)
           $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
           $g.DrawString("H",$font,$brush,12,8)
-          $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
-          $stream = [System.IO.File]::Create("src-tauri/icons/icon.ico")
+          $hIcon = $bmp.GetHicon()
+          $icon = [System.Drawing.Icon]::FromHandle($hIcon)
+          $iconPath = Join-Path $iconDir "icon.ico"
+          $stream = [System.IO.File]::Create($iconPath)
           $icon.Save($stream)
           $stream.Dispose()
           $icon.Dispose()
@@ -67,7 +70,8 @@ jobs:
           $font.Dispose()
           $g.Dispose()
           $bmp.Dispose()
-
+          if (!(Test-Path $iconPath)) { throw "Icon was not created: $iconPath" }
+          Write-Host "Created icon: $iconPath"
       - name: Build NSIS installer
         run: npm run tauri build
 
