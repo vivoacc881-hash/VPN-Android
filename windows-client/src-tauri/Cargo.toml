@@ -5,6 +5,8 @@ description = "Happ-inspired VLESS client for Windows"
 authors = ["Happ on Rust"]
 edition = "2021"
 
+[workspace]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
